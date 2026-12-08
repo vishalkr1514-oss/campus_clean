@@ -1,0 +1,281 @@
+# CampusClean – Campus Waste Monitoring System
+
+CampusClean is a working full-stack campus waste reporting app. Students report overflowing bins, litter, food waste, liquid waste, bad smells, and other issues. Cleaning staff review those reports, open the exact GPS location, update status, and mark issues as cleaned. Students then receive a notification.
+
+Tagline: **Report. Clean. Improve.**
+
+## 1. What this project does
+
+- Students create an account, log in, and stay logged in across visits.
+- Students report waste with waste type, optional description, photo, GPS location, and priority.
+- Bad smell reports do **not** require a photo.
+- Students track their own reports: pending, in progress, resolved.
+- The login screen offers three portals: **Student**, **Staff**, and **Admin**.
+- Admins monitor every report (image, description, location, status) and assign reports to staff.
+- Staff see **only the reports assigned to them**, update status to In Progress or Resolved, and upload an after-cleaning photo.
+- When staff mark a report resolved, Firestore stores the cleaner and creates a student notification.
+- A campus map (Leaflet + OpenStreetMap) shows colored markers. No paid map API key is required.
+- Duplicate reports near the same coordinates and waste type are flagged for staff, not deleted.
+
+## 2. Technologies used
+
+- React + Vite (JavaScript)
+- Tailwind CSS
+- React Router
+- Lucide React icons
+- Firebase Authentication (Email/Password)
+- Cloud Firestore
+- Firebase Storage
+- Browser Geolocation API
+- Leaflet + OpenStreetMap (free, no API key)
+
+## 3. How to install
+
+You need **Node.js 20+** (this project was developed with Node 24).
+
+```bash
+cd CampusClean
+npm install
+```
+
+Copy environment variables:
+
+```bash
+copy .env.example .env
+```
+
+On macOS/Linux use `cp .env.example .env`.
+
+## 4. How to run
+
+1. Fill in `.env` with your Firebase web app keys (section 9).
+2. Deploy Firestore and Storage rules (section 7–8), or paste them in the Firebase console.
+3. Start the app:
+
+```bash
+npm run dev
+```
+
+Open the local URL Vite prints (usually `http://localhost:5173`).
+
+Production build:
+
+```bash
+npm run build
+npm run preview
+```
+
+## 5. How to create a Firebase project
+
+1. Go to [Firebase Console](https://console.firebase.google.com/).
+2. Click **Add project**, name it (for example `campusclean`).
+3. Skip Google Analytics if you do not need it.
+4. In the project overview, click the **Web** icon (`</>`) to add a web app.
+5. Register the app as `CampusClean` and copy the config object.
+
+You only need the **web** config in this frontend. Do **not** put a private service account JSON, Admin SDK key, or Cloud secret in `src/`.
+
+## 6. How to enable Email/Password Authentication
+
+1. Open **Build → Authentication**.
+2. Click **Get started**.
+3. Choose **Sign-in method**.
+4. Enable **Email/Password** (the first Email/Password option, not the email-link option unless you also want it).
+5. Save.
+
+The app uses Firebase Auth persistence (`browserLocalPersistence`), so users are not asked to log in on every refresh.
+
+## 7. How to create Firestore
+
+1. Open **Build → Firestore Database**.
+2. Click **Create database**.
+3. Start in **production mode** (rules from this repo will be applied next).
+4. Choose a region close to your campus.
+5. Open the **Rules** tab and paste the contents of `firestore.rules`, then **Publish**.
+
+You can also deploy rules with the Firebase CLI:
+
+```bash
+npm install -g firebase-tools
+firebase login
+firebase use --add
+firebase deploy --only firestore:rules
+```
+
+Collections created by the app:
+
+- `users/{uid}` — name, email, role (`student`, `staff`, or `admin`)
+- `reports/{reportId}` — waste reports, status, assignment (`assignedStaffId`, `assignedStaffName`, `assignedAt`), and after-cleaning photo (`afterPhotoUrl`)
+- `notifications/{id}` — student and staff notifications
+
+## 8. How to enable Firebase Storage
+
+1. Open **Build → Storage**.
+2. Click **Get started** and use the default bucket.
+3. Open **Rules** and paste `storage.rules`, then **Publish**.
+
+```bash
+firebase deploy --only storage
+```
+
+Photos are stored at `reports/{userId}/{filename}` and must be images under 6 MB.
+
+## 9. How to configure environment variables
+
+`.env.example` lists every variable. Copy it to `.env` and replace the placeholders with values from **Project settings → General → Your apps → Firebase SDK snippet → Config**:
+
+```
+VITE_FIREBASE_API_KEY=...
+VITE_FIREBASE_AUTH_DOMAIN=your-project-id.firebaseapp.com
+VITE_FIREBASE_PROJECT_ID=your-project-id
+VITE_FIREBASE_STORAGE_BUCKET=your-project-id.appspot.com
+VITE_FIREBASE_MESSAGING_SENDER_ID=...
+VITE_FIREBASE_APP_ID=...
+```
+
+Restart `npm run dev` after changing `.env`. Vite only reads these variables at startup.
+
+If keys are missing, the app shows a setup screen instead of crashing.
+
+### Map configuration
+
+CampusClean uses **Leaflet + OpenStreetMap tiles**. There is no Google Maps API key to configure. VIEW LOCATION and NAVIGATE buttons open Google Maps in a new browser tab using the stored latitude and longitude.
+
+## 10. How to create staff and admin accounts
+
+Student registration **always** creates `role: "student"`. Staff and admin accounts must be created manually.
+
+1. In **Authentication**, click **Add user**.
+2. Enter a staff/admin email and password (at least 6 characters).
+3. Copy the new user’s **UID**.
+4. In **Firestore**, open `users` (create the collection if needed).
+5. Add a document whose **Document ID is the same UID**.
+6. Fields:
+
+| Field | Type | Value |
+| --- | --- | --- |
+| `name` | string | Person’s name |
+| `email` | string | Same email as Auth |
+| `role` | string | `staff` or `admin` |
+| `createdAt` | timestamp | now |
+
+Log in on the Login screen and pick the matching portal (**Staff** or **Admin**). The app opens the Staff Dashboard or Admin Dashboard. Students cannot reach `/staff` or `/admin` routes, and staff cannot reach `/admin`.
+
+### Secure first-admin provisioning (Admin SDK script)
+
+The **first** admin is created by a trusted, owner-run Node script that uses the Firebase **Admin SDK** (server-side privileges). It is not part of the frontend and never ships to the browser. Cloud Functions are not used because this project runs on the free Spark plan.
+
+1. Firebase console → **Project settings → Service accounts → Generate new private key**.
+2. Save the downloaded JSON as `serviceAccount.json` in the project root. It is gitignored; delete it when done.
+3. Run:
+
+```bash
+npm run provision:admin
+```
+
+or non-interactively:
+
+```bash
+ADMIN_EMAIL=admin@college.edu ADMIN_NAME="Campus Admin" ADMIN_PASSWORD=yourPassword npm run provision:admin
+```
+
+The script:
+
+- Verifies the service account belongs to project `campusclean` **before writing anything**.
+- Refuses to run if an admin already exists (one-shot; `--force` to override deliberately).
+- Creates (or reuses) the Authentication user and writes `users/{uid}` with `role: "admin"`.
+- Never prints or stores the password or the private key.
+
+### Managing staff from the admin UI
+
+Once the first admin exists, staff are onboarded **inside the app** (Admin → Staff):
+
+1. The staff member uses **Create New Account** on the login page (creates their own login as a student).
+2. The admin sees them in **Admin → Staff** and clicks **Make Staff**.
+3. The staff member signs in again and lands in the Staff portal.
+
+Firestore rules allow **only an admin** to change roles, **only between `student` and `staff`**. No client can ever set `role: "admin"`, and admin profiles cannot be modified from the app at all.
+
+## 11. How to deploy
+
+### Firebase Hosting (optional)
+
+```bash
+firebase init hosting
+```
+
+Set public directory to `dist`, and configure as a single-page app (rewrite all URLs to `/index.html`).
+
+```bash
+npm run build
+firebase deploy
+```
+
+Add your Hosting domain under **Authentication → Settings → Authorized domains**.
+
+### Other static hosts
+
+Upload the `dist` folder from `npm run build` to Netlify, Vercel, or GitHub Pages. For Vercel/Netlify, also add the `VITE_FIREBASE_*` environment variables in the host dashboard and rebuild.
+
+## 12. Common errors and solutions
+
+| Problem | What to do |
+| --- | --- |
+| Setup screen instead of login | `.env` is missing or still contains `your-api-key`. Fill real values and restart Vite. |
+| `auth/invalid-credential` | Wrong email/password, or the user was not created in Authentication. |
+| `auth/email-already-in-use` | Log in instead of registering again. |
+| Profile missing after staff login | Auth user exists, but no `users/{uid}` document with `role: "staff"`. |
+| Missing or insufficient permissions | Publish `firestore.rules` and `storage.rules`. Wait a minute after publishing. |
+| Photo upload fails | Enable Storage, publish storage rules, and use an image under 6 MB. |
+| Location permission required | Allow location in the browser (padlock → Site settings). HTTPS is required except on `localhost`. |
+| Camera does nothing on desktop | Use **Upload from Gallery**, or test Take Photo on a phone. |
+| Map is blank | Check network access to `tile.openstreetmap.org`. Leaflet does not need an API key. |
+| Student cannot mark cleaned | Expected. Only staff can update report status. |
+| Demo data not visible | Demo reports are **not** baked into the UI. Use the app or `npm run seed`. |
+
+## Demo data (optional)
+
+The production screens never show fake hard-coded reports. After Firebase is configured:
+
+1. Register a student in the app.
+2. Create a staff account as in section 10.
+3. Put those emails/passwords in `.env` as `SEED_*` values.
+4. Run:
+
+```bash
+npm run seed
+```
+
+This writes pending, in-progress, and cleaned reports (different waste types and priorities) into Firestore, including a nearby duplicate pair for staff to review.
+
+You can also demo the full flow without seeding:
+
+Student: Create Account → Home → Report Waste → Submit → My Reports (Pending)  
+Staff: Login → Dashboard → open report → View Location / Navigate → Mark In Progress → Mark as Cleaned  
+Student: Notifications → open notification → report shows Cleaned
+
+## Project structure
+
+```
+src/
+  components/   Reusable UI (Navbar, cards, routes, location picker)
+  pages/        Student and staff screens
+  layouts/      Auth, student, and staff shells
+  services/     Firebase Auth, Firestore, Storage helpers
+  hooks/        Reports, notifications, geolocation
+  context/      Auth state
+  firebase/     Firebase app configuration
+  utils/        Dates, waste types, badges, duplicates, errors
+```
+
+## Security notes
+
+- Frontend code only uses the Firebase **web** config. That is expected and is not an admin credential.
+- Security is enforced in `firestore.rules` and `storage.rules`.
+- Students cannot create `role: "staff"` or `role: "admin"` through registration.
+- Only an admin can change roles, and only between `student` and `staff`; nobody can promote themselves (or anyone) to `admin` from the client. Admin profiles are immutable from the app.
+- The first admin can only be created by the owner-run `npm run provision:admin` script (Admin SDK) or the Firebase console.
+- Students cannot change report status, `cleanedBy`, or `staffName`.
+- Staff can read and update **only reports assigned to them**, and only the status/cleaning fields.
+- Only admins can change assignment fields (`assignedStaffId`, `assignedStaffName`, `assignedAt`).
+- Users can update only their own profile, and they cannot change `role`.
