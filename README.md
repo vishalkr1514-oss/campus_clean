@@ -9,7 +9,8 @@ Project Mentor: Mr. Naveen Kumar (Associate Professor, AS)
 
 
 PROJECT OVERVIEW
-.>CampusClean is a web-based campus waste-monitoring and garbage-reporting project that provides a shared digital channel for these reports. 
+
+CampusClean is a web-based campus waste-monitoring and garbage-reporting project that provides a shared digital channel for these reports. 
 
 The public website is hosted at https://campusclean.web.app.
 
